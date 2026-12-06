@@ -1,0 +1,39 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Logs, captions, and captured media
+*.log
+*.vtt
+*.wav
+*.mp3
+*.m4a
+*.webm
+*.mp4
+recordings/
+captures/
+
+# Dependencies, models, and build output
+node_modules/
+venv/
+.venv/
+dist/
+build/
+out/
+models/
+*.onnx
+*.safetensors
+*.pt
+*.pth
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

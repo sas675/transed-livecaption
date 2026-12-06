@@ -98,11 +98,18 @@ h1 span { color: #c5a5ff; }
 .system-info { color: #a5bdb3; font-size: 10px; line-height: 1.6; display: flex; align-items: flex-start; gap: 8px; }
 .system-info strong { color: #d0e6dc; }
 .info-icon { width: 14px; height: 14px; display: inline-grid; place-items: center; flex: 0 0 auto; border: 1px solid #78b49b; color: #9bd9bc; border-radius: 50%; font-size: 9px; font-weight: 700; }
+.system-mode-row { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 8px 12px; margin-top: 11px; color: #9eaaa5; font-size: 10px; }
+.system-mode-select { width: 100%; }
+.system-mode-select select { width: 100%; min-width: 0; }
+.system-mode-hint { grid-column: 1 / -1; margin: 0; color: #84918b; font-size: 9px; line-height: 1.6; }
 .api-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 11px; }
 .api-field { display: grid; gap: 5px; color: #9eaaa5; font-size: 10px; }
 .api-field em { color: #737f79; font-style: normal; margin-left: 5px; }
 .api-field input { width: 100%; height: 31px; border: 1px solid #37413f; border-radius: 6px; background: #171d1c; color: #e2eee8; padding: 0 9px; outline: none; font-size: 10px; }
 .api-field input:focus { border-color: #76b699; }
+.system-audio-consent-row { border-top: 1px solid rgba(255,255,255,.055); margin-top: 11px; padding-top: 10px; }
+.system-audio-consent-row .consent-label { align-items: flex-start; line-height: 1.6; }
+.system-audio-consent-row .custom-check { margin-top: 1px; }
 .target-chips { min-height: 21px; display: flex; align-items: center; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
 .target-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(131,190,166,.18); background: rgba(88,154,124,.085); border-radius: 20px; color: #a9d8c3; padding: 4px 8px; font-size: 9px; }
 .target-chip button { border: 0; background: transparent; color: #86ad9a; font-size: 13px; line-height: 10px; padding: 0; cursor: pointer; }
@@ -182,6 +189,7 @@ h1 span { color: #c5a5ff; }
   .setup-badge { display: none; }
   .controls-row { flex-wrap: wrap; gap: 9px; }
   .start-button { flex: 1 0 100%; margin-top: 2px; }
+  .system-mode-row { grid-template-columns: 1fr; gap: 6px; }
   .consent-row { align-items: flex-start; flex-direction: column; gap: 7px; }
   .consent-note { white-space: normal; padding-left: 20px; }
 }

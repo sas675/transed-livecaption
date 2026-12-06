@@ -17,8 +17,12 @@ const elements = {
   addLanguage: document.querySelector("#add-language"),
   targetChips: document.querySelector("#target-chips"),
   systemSettings: document.querySelector("#system-settings"),
+  systemMode: document.querySelector("#system-recognition-mode"),
+  systemModeHint: document.querySelector("#system-mode-hint"),
+  apiFields: document.querySelector("#api-fields"),
   sttEndpoint: document.querySelector("#stt-endpoint"),
   sttKey: document.querySelector("#stt-key"),
+  audioConsent: document.querySelector("#audio-consent"),
   consent: document.querySelector("#translation-consent"),
   start: document.querySelector("#start-button"),
   stop: document.querySelector("#stop-button"),
@@ -52,6 +56,7 @@ const state = {
   entries: [],
   translationTasks: Promise.resolve(),
   systemStopRequested: false,
+  systemRecognitionMode: null,
 };
 
 function showToast(message, type = "") {
@@ -90,9 +95,21 @@ function updateSourceSelection(source) {
     option.setAttribute("aria-pressed", String(selected));
   }
   elements.systemSettings.classList.toggle("hidden", source !== "system");
-  elements.footerHint.textContent = source === "system"
-    ? "공유한 PC 오디오를 5초 단위로 인식합니다"
-    : "음성 입력을 시작하면 자막이 여기에 표시됩니다";
+  if (source === "system") updateSystemMode();
+  else elements.footerHint.textContent = "음성 입력을 시작하면 자막이 여기에 표시됩니다";
+}
+
+function updateSystemMode() {
+  const usesApi = elements.systemMode.value === "api";
+  elements.apiFields.classList.toggle("hidden", !usesApi);
+  elements.systemModeHint.textContent = usesApi
+    ? "공유 오디오를 5초 구간으로 설정한 STT API에 전송합니다. API 키와 제공자 요금이 적용됩니다."
+    : "API 키는 필요하지 않습니다. 브라우저 온라인 음성 인식으로 처리하며, 브라우저가 오디오를 음성 인식 서비스로 보낼 수 있습니다. 오디오 트랙 인식은 일부 브라우저에서만 지원됩니다.";
+  if (state.source === "system") {
+    elements.footerHint.textContent = usesApi
+      ? "공유한 PC 오디오를 설정한 STT API로 전송합니다"
+      : "공유한 PC 오디오를 브라우저 음성 인식으로 처리합니다";
+  }
 }
 
 function formatTime(seconds) {
@@ -115,6 +132,10 @@ function setActive(active) {
   elements.start.classList.toggle("hidden", active);
   elements.stop.classList.toggle("hidden", !active);
   elements.audioLevel.classList.toggle("active", active);
+  elements.systemMode.disabled = active;
+  elements.audioConsent.disabled = active;
+  elements.sttEndpoint.disabled = active;
+  elements.sttKey.disabled = active;
   if (active) {
     state.startedAt = Date.now();
     state.timer = window.setInterval(updateClock, 1000);
@@ -231,7 +252,7 @@ function onRecognitionResult(event) {
   if (finalText.trim()) addCaption(finalText, elements.sourceLanguage.value);
 }
 
-function createRecognition() {
+function createRecognition(audioTrack = null) {
   if (!SpeechRecognition) {
     throw new Error("이 브라우저는 Web Speech 음성 인식을 지원하지 않습니다. 최신 Chrome 또는 Edge를 사용해 주세요.");
   }
@@ -252,8 +273,13 @@ function createRecognition() {
     if (event.error !== "no-speech") showToast(messages[event.error] || `음성 인식 오류: ${event.error}`, "error");
   };
   recognition.onend = () => {
-    if (state.active && !state.stopping && state.source === "microphone") {
-      try { recognition.start(); } catch { /* A start already in progress is harmless. */ }
+    const shouldRestart = state.active && !state.stopping
+      && (state.source === "microphone" || state.systemRecognitionMode === "browser-speech");
+    if (shouldRestart) {
+      try {
+        if (audioTrack) recognition.start(audioTrack);
+        else recognition.start();
+      } catch { /* A start already in progress is harmless. */ }
     }
   };
   return recognition;
@@ -287,14 +313,19 @@ function validateEndpoint(value) {
 }
 
 async function startSystemAudio() {
+  const mode = elements.systemMode.value;
   const apiKey = elements.sttKey.value.trim();
-  if (!apiKey) throw new Error("PC 오디오 자막에는 STT API 키가 필요합니다.");
+  let endpoint = "";
+  if (mode === "api") {
+    if (!apiKey) throw new Error("STT API 방식에는 API 키가 필요합니다.");
+    endpoint = validateEndpoint(elements.sttEndpoint.value.trim());
+    if (!window.MediaRecorder) throw new Error("이 브라우저에서는 오디오 녹음을 지원하지 않습니다.");
+  } else if (!SpeechRecognition) {
+    throw new Error("이 브라우저는 음성 인식을 지원하지 않습니다. 최신 Chrome 또는 Edge를 사용해 주세요.");
+  }
   if (!navigator.mediaDevices?.getDisplayMedia) {
     throw new Error("이 브라우저에서는 화면 오디오 공유를 지원하지 않습니다. 최신 Chrome 또는 Edge를 사용해 주세요.");
   }
-  if (!window.MediaRecorder) throw new Error("이 브라우저에서는 오디오 녹음을 지원하지 않습니다.");
-
-  const endpoint = validateEndpoint(elements.sttEndpoint.value.trim());
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
   const audioTracks = stream.getAudioTracks();
   if (!audioTracks.length) {
@@ -308,6 +339,21 @@ async function startSystemAudio() {
   audioTracks[0].addEventListener("ended", stopSession, { once: true });
   for (const track of stream.getVideoTracks()) {
     track.addEventListener("ended", stopSession, { once: true });
+  }
+  state.systemRecognitionMode = mode;
+  if (mode === "browser-speech") {
+    setActive(true);
+    try {
+      state.recognition = createRecognition(audioTracks[0]);
+      state.recognition.start(audioTracks[0]);
+    } catch (error) {
+      state.recognition = null;
+      state.systemRecognitionMode = null;
+      setActive(false);
+      throw new Error(`이 브라우저는 공유 오디오 트랙을 음성 인식에 전달하지 못했습니다. STT API 방식으로 전환해 주세요. (${error.message})`);
+    }
+    showToast("PC 오디오 공유를 시작했습니다. 브라우저 온라인 음성 인식이 사용됩니다.", "success");
+    return;
   }
   setActive(true);
   showToast("PC 오디오 공유를 시작했습니다. 자막이 몇 초 늦게 표시될 수 있습니다.", "success");
@@ -371,6 +417,11 @@ async function transcribeChunk(blob, endpoint, apiKey) {
 }
 
 async function startSession() {
+  if (state.source === "system" && !elements.audioConsent.checked) {
+    showToast("PC 오디오를 음성 인식 서비스로 보내려면 동의가 필요합니다.", "error");
+    elements.audioConsent.focus();
+    return;
+  }
   if (state.targets.length && !elements.consent.checked) {
     showToast("번역 서비스로 텍스트를 전송하려면 동의가 필요합니다.", "error");
     elements.consent.focus();
@@ -386,6 +437,7 @@ async function startSession() {
     state.displayStream?.getTracks().forEach((track) => track.stop());
     state.stream = null;
     state.displayStream = null;
+    state.systemRecognitionMode = null;
     showToast(error.message, "error");
   } finally {
     setBusy(false);
@@ -409,6 +461,7 @@ function stopSession() {
   state.displayStream?.getTracks().forEach((track) => track.stop());
   state.stream = null;
   state.displayStream = null;
+  state.systemRecognitionMode = null;
   if (state.meterFrame) cancelAnimationFrame(state.meterFrame);
   if (state.meterContext && state.meterContext.state !== "closed") state.meterContext.close();
   state.meterContext = null;
@@ -484,6 +537,7 @@ elements.addLanguage.addEventListener("click", () => {
   renderTargets();
 });
 
+elements.systemMode.addEventListener("change", updateSystemMode);
 elements.start.addEventListener("click", startSession);
 elements.stop.addEventListener("click", stopSession);
 elements.copy.addEventListener("click", copyTranscript);
@@ -493,7 +547,7 @@ elements.settingsButton.addEventListener("click", () => {
   if (state.source !== "system") updateSourceSelection("system");
 });
 elements.sourceLanguage.addEventListener("change", () => {
-  if (state.active && state.source === "microphone") {
+  if (state.active && (state.source === "microphone" || state.systemRecognitionMode === "browser-speech")) {
     stopSession();
     showToast("음성 언어를 변경했습니다. 자막을 다시 시작해 주세요.");
   }
@@ -503,7 +557,8 @@ window.addEventListener("beforeunload", () => {
 });
 
 renderTargets();
+updateSystemMode();
 if (!SpeechRecognition) {
   document.querySelector("#browser-notice").textContent =
-    "이 브라우저는 마이크 음성 인식을 지원하지 않습니다. PC 오디오 모드에서 STT API를 설정하거나 Chrome·Edge를 사용해 주세요.";
+    "이 브라우저는 음성 인식을 지원하지 않습니다. 최신 Chrome 또는 Edge를 사용하거나 PC 오디오 모드에서 STT API를 설정해 주세요.";
 }
